@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aapka Canteen</title>
+<style>
+ body{font-family:sans-serif;max-width:480px;margin:auto;padding:16px}
+ input,select,textarea{width:100%;padding:12px;margin:6px 0;font-size:16px;box-sizing:border-box}
+ .row{display:flex;gap:8px}
+ .rate{flex:1;padding:16px;font-size:18px;border:2px solid #999;background:#fff;border-radius:8px}
+ .rate.on.good{background:#2e9e4f;color:#fff;border-color:#2e9e4f}
+ .rate.on.bad{background:#d33;color:#fff;border-color:#d33}
+ #go{width:100%;padding:14px;font-size:18px;background:#1a56db;color:#fff;border:0;border-radius:8px}
+</style>
+</head>
+<body>
+<h2>Aapka Canteen</h2>
+<input id="name" placeholder="Naam">
+<input id="roll" placeholder="Roll number">
+<div class="row">
+ <select id="cls"></select>
+ <select id="sec"></select>
+</div>
+<select id="food"><option value="">Khana chuno</option></select>
+<div class="row">
+ <button class="rate good" data-v="good">Achha</button>
+ <button class="rate bad" data-v="bad">Bura</button>
+</div>
+<textarea id="note" rows="3" placeholder="Kya sudhar chahiye?"></textarea>
+<button id="go">Bhejo</button>
+<p id="msg"></p>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = supabase.createClient('htpps://sb_publishable_QlQlq_3NrOt9MnD2Xv1hLQ_fXKCUIVG')
+const $ = id => document.getElementById(id);
+let rating = '';
+
+for (let c=5;c<=12;c++) $('cls').add(new Option('Class '+c, c));
+for (const s of 'ABCDE') $('sec').add(new Option('Section '+s, s));
+
+db.from('menu_items').select('name').order('name').then(({data}) => {
+  (data||[]).forEach(m => $('food').add(new Option(m.name, m.name)));
+});
+
+document.querySelectorAll('.rate').forEach(b => b.onclick = () => {
+  rating = b.dataset.v;
+  document.querySelectorAll('.rate').forEach(x => x.classList.toggle('on', x === b));
+});
+
+$('go').onclick = async () => {
+  if (!$('name').value || !$('roll').value || !$('food').value || !rating) {
+    $('msg').textContent = 'Naam, roll number, khana aur achha/bura zaroor chuno.';
+    return;
+  }
+  const { error } = await db.from('feedback').insert({
+    student_name: $('name').value.trim(),
+    roll_no: $('roll').value.trim(),
+    class: +$('cls').value,
+    section: $('sec').value,
+    food: $('food').value,
+    rating,
+    note: $('note').value.trim()
+  });
+  $('msg').textContent = error ? 'Kuch gadbad hui, phir koshish karo.' : 'Dhanyavaad! Feedback mil gaya.';
+  if (!error) { $('note').value=''; rating=''; document.querySelectorAll('.rate').forEach(x=>x.classList.remove('on')); }
+};
+</script>
+</body>
+</html>
