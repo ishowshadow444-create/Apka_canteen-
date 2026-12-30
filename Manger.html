@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canteen Manager</title>
+<style>
+ body{font-family:sans-serif;max-width:900px;margin:auto;padding:12px}
+ input,select,button{padding:10px;font-size:16px;margin:4px 0}
+ table{width:100%;border-collapse:collapse;font-size:14px}
+ td,th{border:1px solid #ccc;padding:6px;text-align:left}
+ .good{color:#2e9e4f;font-weight:bold}
+ .bad{color:#d33;font-weight:bold}
+ .wrap{overflow-x:auto}
+ .hide{display:none}
+</style>
+</head>
+<body>
+<div id="login">
+ <h2>Manager login</h2>
+ <input id="em" type="email" placeholder="Email"><br>
+ <input id="pw" type="password" placeholder="Password"><br>
+ <button id="lg">Login</button>
+ <p id="lm"></p>
+</div>
+
+<div id="app" class="hide">
+ <h2>Aapka Canteen: Manager</h2>
+
+ <h3>Menu</h3>
+ <input id="newfood" placeholder="Naya khana">
+ <button id="addfood">Jodo</button>
+ <div id="menu"></div>
+
+ <h3>Feedback</h3>
+ <select id="fc"><option value="">Saari class</option></select>
+ <select id="fs"><option value="">Saare section</option></select>
+ <select id="ff"><option value="">Saare khane</option></select>
+ <button id="ref">Dikhao</button>
+
+ <h4>Khane ke hisaab se</h4>
+ <div id="sum"></div>
+
+ <h4>Saare feedback</h4>
+ <div class="wrap"><table id="tb"></table></div>
+ <button id="out">Logout</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = supabase.createClient(pwyewzgsbvizaaxlzwuh);
+const $ = id => document.getElementById(id);
+
+for (let c=5;c<=12;c++) $('fc').add(new Option('Class '+c, c));
+for (const s of 'ABCDE') $('fs').add(new Option('Section '+s, s));
+
+async function start() {
+  const { data } = await db.auth.getSession();
+  const on = !!data.session;
+  $('login').classList.toggle('hide', on);
+  $('app').classList.toggle('hide', !on);
+  if (on) { await loadMenu(); await loadFeedback(); }
+}
+
+$('lg').onclick = async () => {
+  const { error } = await db.auth.signInWithPassword({ email: $('em').value, password: $('pw').value });
+  $('lm').textContent = error ? 'Email ya password galat hai.' : '';
+  start();
+};
+$('out').onclick = async () => { await db.auth.signOut(); start(); };
+
+async function loadMenu() {
+  const { data } = await db.from('menu_items').select('*').order('name');
+  $('menu').innerHTML = '';
+  $('ff').length = 1;
+  (data||[]).forEach(m => {
+    $('ff').add(new Option(m.name, m.name));
+    const d = document.createElement('div');
+    d.textContent = m.name + ' ';
+    const b = document.createElement('button');
+    b.textContent = 'Hatao';
+    b.onclick = async () => { await db.from('menu_items').delete().eq('id', m.id); loadMenu(); };
+    d.appendChild(b);
+    $('menu').appendChild(d);
+  });
+}
+
+$('addfood').onclick = async () => {
+  const n = $('newfood').value.trim();
+  if (!n) return;
+  await db.from('menu_items').insert({ name: n });
+  $('newfood').value = '';
+  loadMenu();
+};
+
+async function loadFeedback() {
+  let q = db.from('feedback').select('*').order('created_at', { ascending: false });
+  if ($('fc').value) q = q.eq('class', +$('fc').value);
+  if ($('fs').value) q = q.eq('section', $('fs').value);
+  if ($('ff').value) q = q.eq('food', $('ff').value);
+  const { data } = await q;
+  const rows = data || [];
+
+  const tally = {};
+  rows.forEach(r => {
+    tally[r.food] = tally[r.food] || { good: 0, bad: 0 };
+    tally[r.food][r.rating]++;
+  });
+  $('sum').innerHTML = Object.keys(tally).map(f =>
+    '<div>' + f + ': <span class="good">Achha ' + tally[f].good + '</span>, <span class="bad">Bura ' + tally[f].bad + '</span></div>'
+  ).join('') || 'Abhi koi feedback nahi.';
+
+  $('tb').innerHTML = '<tr><th>
